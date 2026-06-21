@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Karang Taruna Gutama - Cloud Kas</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+<style>
+body{font-family:Arial;margin:0;background:#f3f6fb;}
+header{background:#0f172a;color:#fff;text-align:center;padding:15px;}
+.container{max-width:1000px;margin:auto;padding:20px;}
+.card{background:#fff;padding:15px;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.1);margin-bottom:20px;}
+input,select,button{width:100%;padding:10px;margin:5px 0;}
+button{background:#2563eb;color:#fff;border:none;cursor:pointer;}
+table{width:100%;border-collapse:collapse;}
+th,td{padding:8px;border-bottom:1px solid #ddd;}
+</style>
+</head>
+
+<body>
+
+<header>
+<h2>Karang Taruna Gutama</h2>
+<p>Cloud Database (JSONBin)</p>
+</header>
+
+<div class="container">
+
+<div class="card">
+<h3>➕ Tambah Kas</h3>
+<input id="desc" placeholder="Keterangan">
+<input id="amount" type="number" placeholder="Nominal">
+<select id="type">
+  <option value="masuk">Pemasukan</option>
+  <option value="keluar">Pengeluaran</option>
+</select>
+<button onclick="addKas()">Simpan Cloud</button>
+</div>
+
+<div class="card">
+<h3>📥 Upload Excel</h3>
+<input type="file" id="fileUpload">
+<button onclick="uploadExcel()">Import Excel</button>
+</div>
+
+<div class="card">
+<h3>📊 Grafik Kas</h3>
+<canvas id="chart"></canvas>
+</div>
+
+<div class="card">
+<h3>📋 Data Kas</h3>
+<table>
+<thead>
+<tr><th>Ket</th><th>Nominal</th><th>Tipe</th></tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+</div>
+
+</div>
+
+<script>
+const API_KEY = "$2a$10$NFj3v77rah6t1nR3jFx4POrA/PGD9V/hnPvA3DeEjYRpbGdTmpqVG";
+const BIN_ID = "6a38289cda38895dfee7bab4";
+
+let kas = [];
+let chart;
+
+// ================= FETCH DATA =================
+async function loadData(){
+  let res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`,{
+    headers:{
+      "X-Master-Key": API_KEY
+    }
+  });
+
+  let data = await res.json();
+  kas = data.record.kas || [];
+
+  render();
+}
+
+// ================= SAVE DATA =================
+async function saveData(){
+  await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`,{
+    method:"PUT",
+    headers:{
+      "Content-Type":"application/json",
+      "X-Master-Key": API_KEY
+    },
+    body: JSON.stringify({kas})
+  });
+
+  render();
+}
+
+// ================= ADD KAS =================
+function addKas(){
+  let desc = document.getElementById("desc").value;
+  let amount = parseFloat(document.getElementById("amount").value);
+  let type = document.getElementById("type").value;
+
+  kas.push({desc, amount, type});
+  saveData();
+}
+
+// ================= RENDER =================
+function render(){
+  let tbody = document.getElementById("table");
+  tbody.innerHTML = "";
+
+  kas.forEach(k=>{
+    tbody.innerHTML += `
+      <tr>
+        <td>${k.desc}</td>
+        <td>Rp ${k.amount}</td>
+        <td>${k.type}</td>
+      </tr>
+    `;
+  });
+
+  updateChart();
+}
+
+// ================= CHART =================
+function updateChart(){
+  let masuk = kas.filter(k=>k.type=="masuk").reduce((a,b)=>a+b.amount,0);
+  let keluar = kas.filter(k=>k.type=="keluar").reduce((a,b)=>a+b.amount,0);
+
+  if(chart) chart.destroy();
+
+  chart = new Chart(document.getElementById("chart"),{
+    type:"bar",
+    data:{
+      labels:["Pemasukan","Pengeluaran"],
+      datasets:[{
+        label:"Kas",
+        data:[masuk, keluar],
+        backgroundColor:["green","red"]
+      }]
+    }
+  });
+}
+
+// ================= EXCEL IMPORT =================
+function uploadExcel(){
+  let file = document.getElementById("fileUpload").files[0];
+  let reader = new FileReader();
+
+  reader.onload = function(e){
+    let data = new Uint8Array(e.target.result);
+    let wb = XLSX.read(data,{type:"array"});
+    let sheet = wb.Sheets[wb.SheetNames[0]];
+    let json = XLSX.utils.sheet_to_json(sheet);
+
+    json.forEach(r=>{
+      kas.push({
+        desc: r.Keterangan,
+        amount: Number(r.Nominal),
+        type: r.Tipe
+      });
+    });
+
+    saveData();
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
+// INIT
+loadData();
+</script>
+
+</body>
+</html>
